@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\FoodController;
 use App\Http\Controllers\Api\MerchantController;
@@ -44,5 +45,18 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/orders', [OrderController::class, 'merchantOrders']);
         Route::get('/orders/{id}', [OrderController::class, 'merchantOrderDetail']);
         Route::patch('/orders/{id}/status', [OrderController::class, 'updateStatus']);
+    });
+
+    // Admin routes
+    Route::middleware('role:admin')->prefix('admin')->group(function () {
+        Route::get('/dashboard', [AdminController::class, 'dashboard']);
+        Route::get('/users', [AdminController::class, 'users']);
+        Route::delete('/users/{id}', [AdminController::class, 'deleteUser']);
+        Route::get('/merchants', [AdminController::class, 'merchants']);
+        Route::patch('/merchants/{id}/verify', [AdminController::class, 'verifyMerchant']);
+        Route::get('/foods', [AdminController::class, 'foods']);
+        Route::patch('/foods/{id}/toggle', [AdminController::class, 'toggleFood']);
+        Route::delete('/foods/{id}', [AdminController::class, 'deleteFood']);
+        Route::get('/orders', [AdminController::class, 'orders']);
     });
 });

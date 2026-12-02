@@ -44,4 +44,19 @@ class User extends Authenticatable
     {
         return $this->hasOne(MerchantProfile::class);
     }
+
+    public function foodListings()
+    {
+        return $this->hasMany(FoodListing::class, 'merchant_id');
+    }
+
+    public function orders()
+    {
+        return $this->hasMany(Order::class, 'customer_id');
+    }
+
+    public function merchantOrders()
+    {
+        return $this->hasMany(Order::class, 'merchant_id');
+    }
 }
