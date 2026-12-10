@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Models\MerchantProfile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -20,7 +19,6 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'phone' => ['nullable', 'string', 'max:20'],
             'role' => ['required', 'in:customer,merchant'],
-            // Merchant fields
             'business_name' => ['required_if:role,merchant', 'string', 'max:255'],
             'business_description' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
@@ -68,7 +66,6 @@ class AuthController extends Controller
             ]);
         }
 
-        // Revoke previous tokens
         $user->tokens()->delete();
 
         $token = $user->createToken('auth_token')->plainTextToken;
@@ -93,6 +90,22 @@ class AuthController extends Controller
     {
         return response()->json([
             'user' => $request->user()->load('merchantProfile'),
+        ]);
+    }
+
+    public function updateProfile(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $user = $request->user();
+        $user->update($validated);
+
+        return response()->json([
+            'message' => 'Profile updated successfully',
+            'user' => $user->fresh('merchantProfile'),
         ]);
     }
 }

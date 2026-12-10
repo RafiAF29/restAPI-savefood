@@ -5,15 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\FoodListing;
 use App\Models\Order;
-use App\Models\OrderItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
 class OrderController extends Controller
 {
     /**
-     * Customer: Create a new order.
+     * Customer: Create a new order (QRIS or COD pickup).
      * Uses DB transaction to prevent overselling.
      */
     public function store(Request $request)
@@ -22,6 +22,7 @@ class OrderController extends Controller
             'items' => 'required|array|min:1',
             'items.*.food_listing_id' => 'required|exists:food_listings,id',
             'items.*.quantity' => 'required|integer|min:1',
+            'payment_method' => 'sometimes|in:qris,cod',
             'notes' => 'nullable|string|max:500',
         ]);
 
@@ -36,6 +37,8 @@ class OrderController extends Controller
             $order = DB::transaction(function () use ($request) {
                 $customerId = $request->user()->id;
                 $items = $request->items;
+                $paymentMethod = $request->input('payment_method', 'cod');
+                $paymentStatus = $paymentMethod === 'qris' ? 'unpaid' : 'pay_at_pickup';
                 $merchantId = null;
                 $totalAmount = 0;
                 $orderItems = [];
@@ -47,19 +50,16 @@ class OrderController extends Controller
                         throw new \Exception("Food listing not found.");
                     }
 
-                    // Validate same merchant
                     if ($merchantId === null) {
                         $merchantId = $food->merchant_id;
                     } elseif ($food->merchant_id !== $merchantId) {
                         throw new \Exception("All items must be from the same merchant.");
                     }
 
-                    // Validate merchant is not ordering own food
                     if ($food->merchant_id === $customerId) {
                         throw new \Exception("You cannot order your own food.");
                     }
 
-                    // Validate active & not expired
                     if (!$food->is_active) {
                         throw new \Exception("{$food->name} is no longer available.");
                     }
@@ -68,12 +68,10 @@ class OrderController extends Controller
                         throw new \Exception("{$food->name} has passed the pickup deadline.");
                     }
 
-                    // Validate stock
                     if ($food->stock < $item['quantity']) {
                         throw new \Exception("{$food->name} only has {$food->stock} left in stock.");
                     }
 
-                    // Deduct stock
                     $food->decrement('stock', $item['quantity']);
 
                     $subtotal = $food->discounted_price * $item['quantity'];
@@ -88,17 +86,17 @@ class OrderController extends Controller
                     ];
                 }
 
-                // Create order
                 $order = Order::create([
                     'order_number' => Order::generateOrderNumber(),
                     'customer_id' => $customerId,
                     'merchant_id' => $merchantId,
                     'status' => 'pending',
                     'total_amount' => $totalAmount,
+                    'payment_method' => $paymentMethod,
+                    'payment_status' => $paymentStatus,
                     'notes' => $request->notes,
                 ]);
 
-                // Create order items
                 foreach ($orderItems as $oi) {
                     $order->items()->create($oi);
                 }
@@ -117,6 +115,55 @@ class OrderController extends Controller
                 'message' => $e->getMessage(),
             ], 422);
         }
+    }
+
+    /**
+     * Customer: Upload QRIS payment proof image.
+     */
+    public function uploadPaymentProof(Request $request, $id)
+    {
+        $order = Order::where('customer_id', $request->user()->id)
+            ->findOrFail($id);
+
+        if ($order->payment_method !== 'qris') {
+            return response()->json([
+                'message' => 'Payment proof is only required for QRIS orders.',
+            ], 422);
+        }
+
+        if ($order->status !== 'pending') {
+            return response()->json([
+                'message' => 'Payment proof can only be uploaded for pending orders.',
+            ], 422);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'payment_proof' => 'required|image|mimes:jpeg,png,jpg|max:4096',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Validation failed',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        if ($order->payment_proof) {
+            Storage::disk('public')->delete($order->payment_proof);
+        }
+
+        $path = $request->file('payment_proof')->store('payment-proofs', 'public');
+
+        $order->update([
+            'payment_proof' => $path,
+            'payment_status' => 'waiting_verification',
+            'payment_submitted_at' => now(),
+        ]);
+
+        return response()->json([
+            'message' => 'Payment proof submitted. Waiting for merchant confirmation.',
+            'order' => $order->fresh(['items.foodListing', 'merchant.merchantProfile']),
+        ]);
     }
 
     /**
@@ -171,7 +218,6 @@ class OrderController extends Controller
         }
 
         DB::transaction(function () use ($order) {
-            // Restore stock
             foreach ($order->items as $item) {
                 $food = FoodListing::find($item->food_listing_id);
                 if ($food) {
@@ -227,8 +273,8 @@ class OrderController extends Controller
 
     /**
      * Merchant: Update order status.
-     * Flow: pending → accepted → ready → picked_up
-     *        pending → rejected
+     * Flow: pending -> accepted -> ready -> picked_up
+     *        pending -> rejected
      */
     public function updateStatus(Request $request, $id)
     {
@@ -262,12 +308,29 @@ class OrderController extends Controller
             ], 422);
         }
 
+        if ($newStatus === 'accepted'
+            && $order->payment_method === 'qris'
+            && $order->payment_status === 'unpaid'
+        ) {
+            return response()->json([
+                'message' => 'Customer has not submitted QRIS payment proof yet.',
+            ], 422);
+        }
+
         $updateData = ['status' => $newStatus];
+
+        if ($newStatus === 'accepted') {
+            if ($order->payment_method === 'qris' && $order->payment_status === 'waiting_verification') {
+                $updateData['payment_status'] = 'paid';
+            }
+            if (!$order->pickup_code) {
+                $updateData['pickup_code'] = Order::generatePickupCode();
+            }
+        }
 
         if ($newStatus === 'rejected') {
             $updateData['rejection_reason'] = $request->rejection_reason;
 
-            // Restore stock on rejection
             DB::transaction(function () use ($order, $updateData) {
                 foreach ($order->items as $item) {
                     $food = FoodListing::find($item->food_listing_id);
@@ -279,6 +342,7 @@ class OrderController extends Controller
             });
         } elseif ($newStatus === 'picked_up') {
             $updateData['pickup_time'] = now();
+            $updateData['payment_status'] = 'paid';
             $order->update($updateData);
         } else {
             $order->update($updateData);

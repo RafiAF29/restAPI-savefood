@@ -14,9 +14,14 @@ class Order extends Model
         'merchant_id',
         'status',
         'total_amount',
+        'payment_method',
+        'payment_status',
+        'payment_proof',
+        'payment_submitted_at',
         'notes',
         'rejection_reason',
         'pickup_time',
+        'pickup_code',
     ];
 
     protected function casts(): array
@@ -24,6 +29,7 @@ class Order extends Model
         return [
             'total_amount' => 'decimal:2',
             'pickup_time' => 'datetime',
+            'payment_submitted_at' => 'datetime',
         ];
     }
 
@@ -45,5 +51,10 @@ class Order extends Model
     public static function generateOrderNumber(): string
     {
         return 'SF-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -6));
+    }
+
+    public static function generatePickupCode(): string
+    {
+        return 'PU-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
     }
 }

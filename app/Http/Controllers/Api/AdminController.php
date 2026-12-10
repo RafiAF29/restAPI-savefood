@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\FoodListing;
 use App\Models\MerchantProfile;
+use App\Models\MerchantReport;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 
 class AdminController extends Controller
 {
@@ -38,6 +40,9 @@ class AdminController extends Controller
         $completedOrders = Order::where('status', 'picked_up')->count();
         $totalRevenue = (float) Order::where('status', 'picked_up')->sum('total_amount');
 
+        $pendingReports = MerchantReport::where('status', 'pending')->count();
+        $totalReports = MerchantReport::count();
+
         return response()->json([
             'stats' => [
                 'total_users' => $totalUsers,
@@ -51,6 +56,8 @@ class AdminController extends Controller
                 'pending_orders' => $pendingOrders,
                 'completed_orders' => $completedOrders,
                 'total_revenue' => $totalRevenue,
+                'pending_reports' => $pendingReports,
+                'total_reports' => $totalReports,
             ],
         ]);
     }
@@ -121,6 +128,9 @@ class AdminController extends Controller
         $query = User::where('role', 'merchant')
             ->with('merchantProfile')
             ->withCount('foodListings')
+            ->withCount(['reportsReceived' => function ($q) {
+                $q->where('status', 'pending');
+            }])
             ->latest();
 
         if ($request->has('verified')) {
@@ -258,6 +268,71 @@ class AdminController extends Controller
                 'last_page' => $orders->lastPage(),
                 'total' => $orders->total(),
             ],
+        ]);
+    }
+
+    /**
+     * List all customer reports against merchants.
+     */
+    public function reports(Request $request)
+    {
+        $query = MerchantReport::with([
+            'customer:id,name,email,phone',
+            'merchant:id,name,email,phone',
+            'merchant.merchantProfile',
+            'reviewer:id,name',
+        ])->latest();
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        $reports = $query->paginate(20);
+
+        return response()->json([
+            'reports' => $reports->items(),
+            'meta' => [
+                'current_page' => $reports->currentPage(),
+                'last_page' => $reports->lastPage(),
+                'total' => $reports->total(),
+            ],
+        ]);
+    }
+
+    /**
+     * Update report review status & admin notes.
+     */
+    public function updateReportStatus(Request $request, $id)
+    {
+        $report = MerchantReport::findOrFail($id);
+
+        $validator = Validator::make($request->all(), [
+            'status' => 'required|in:pending,reviewed,resolved,dismissed',
+            'admin_notes' => 'nullable|string|max:1000',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Validation failed',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $report->update([
+            'status' => $request->status,
+            'admin_notes' => $request->admin_notes,
+            'reviewed_by' => $request->user()->id,
+            'reviewed_at' => now(),
+        ]);
+
+        return response()->json([
+            'message' => 'Report updated successfully.',
+            'report' => $report->fresh([
+                'customer:id,name,email,phone',
+                'merchant:id,name,email,phone',
+                'merchant.merchantProfile',
+                'reviewer:id,name',
+            ]),
         ]);
     }
 }

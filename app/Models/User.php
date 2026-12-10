@@ -59,4 +59,29 @@ class User extends Authenticatable
     {
         return $this->hasMany(Order::class, 'merchant_id');
     }
+
+    public function favorites()
+    {
+        return $this->hasMany(Favorite::class);
+    }
+
+    public function reviewsReceived()
+    {
+        return $this->hasMany(MerchantReview::class, 'merchant_id');
+    }
+
+    public function reviewsGiven()
+    {
+        return $this->hasMany(MerchantReview::class, 'customer_id');
+    }
+
+    public function reportsReceived()
+    {
+        return $this->hasMany(MerchantReport::class, 'merchant_id');
+    }
+
+    public function reportsSubmitted()
+    {
+        return $this->hasMany(MerchantReport::class, 'customer_id');
+    }
 }
