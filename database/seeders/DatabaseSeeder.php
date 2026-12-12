@@ -98,7 +98,7 @@ class DatabaseSeeder extends Seeder
                 'discounted_price' => 20000,
                 'stock' => 5,
                 'allergen_info' => 'Contains: wheat, dairy, eggs',
-                'pickup_deadline' => now()->addHours(6),
+                'pickup_deadline' => now()->addDays(2)->addHours(6),
             ],
             [
                 'merchant_id' => $merchant->id,
@@ -109,7 +109,7 @@ class DatabaseSeeder extends Seeder
                 'discounted_price' => 15000,
                 'stock' => 8,
                 'allergen_info' => 'Contains: wheat, dairy, soy',
-                'pickup_deadline' => now()->addHours(5),
+                'pickup_deadline' => now()->addDays(2)->addHours(5),
             ],
             [
                 'merchant_id' => $merchant->id,
@@ -120,7 +120,7 @@ class DatabaseSeeder extends Seeder
                 'discounted_price' => 35000,
                 'stock' => 3,
                 'allergen_info' => 'Contains: wheat, dairy, eggs, nuts',
-                'pickup_deadline' => now()->addHours(4),
+                'pickup_deadline' => now()->addDays(2)->addHours(4),
             ],
             [
                 'merchant_id' => $merchant2->id,
@@ -130,7 +130,7 @@ class DatabaseSeeder extends Seeder
                 'original_price' => 30000,
                 'discounted_price' => 15000,
                 'stock' => 10,
-                'pickup_deadline' => now()->addHours(3),
+                'pickup_deadline' => now()->addDays(2)->addHours(3),
             ],
             [
                 'merchant_id' => $merchant2->id,
@@ -140,7 +140,7 @@ class DatabaseSeeder extends Seeder
                 'original_price' => 35000,
                 'discounted_price' => 18000,
                 'stock' => 7,
-                'pickup_deadline' => now()->addHours(4),
+                'pickup_deadline' => now()->addDays(2)->addHours(4),
             ],
             [
                 'merchant_id' => $merchant2->id,
@@ -150,7 +150,7 @@ class DatabaseSeeder extends Seeder
                 'original_price' => 15000,
                 'discounted_price' => 8000,
                 'stock' => 15,
-                'pickup_deadline' => now()->addHours(5),
+                'pickup_deadline' => now()->addDays(2)->addHours(5),
             ],
             [
                 'merchant_id' => $merchant->id,
@@ -160,7 +160,7 @@ class DatabaseSeeder extends Seeder
                 'original_price' => 25000,
                 'discounted_price' => 12000,
                 'stock' => 6,
-                'pickup_deadline' => now()->addHours(3),
+                'pickup_deadline' => now()->addDays(2)->addHours(3),
             ],
         ];
 

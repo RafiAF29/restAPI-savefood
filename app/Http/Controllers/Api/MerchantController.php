@@ -101,7 +101,7 @@ class MerchantController extends Controller
             'original_price' => 'required|numeric|min:0',
             'discounted_price' => 'required|numeric|min:0|lte:original_price',
             'stock' => 'required|integer|min:1',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
             'allergen_info' => 'nullable|string|max:500',
             'pickup_deadline' => 'required|date|after:now',
         ]);
@@ -164,7 +164,7 @@ class MerchantController extends Controller
             'original_price' => 'sometimes|numeric|min:0',
             'discounted_price' => 'sometimes|numeric|min:0',
             'stock' => 'sometimes|integer|min:0',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
             'allergen_info' => 'nullable|string|max:500',
             'pickup_deadline' => 'sometimes|date|after:now',
             'is_active' => 'sometimes|boolean',
